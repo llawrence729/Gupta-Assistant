@@ -438,11 +438,27 @@
   </footer>
 
   <script>
+    // ======================
+    // GROQ API KEY
+    // ======================
+    // WARNING: This key is visible in the page source.
+    // Only use this for personal / local testing.
+    // Do NOT upload this file to a public GitHub repository.
+    const GROQ_API_KEY = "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";
+
     const chat = document.getElementById("chat");
     const input = document.getElementById("user-input");
     const sendBtn = document.getElementById("send-btn");
     const welcome = document.getElementById("welcome");
     const suggestions = document.getElementById("suggestions");
+
+    // Keep conversation history so the AI has context
+    let conversationHistory = [
+      {
+        role: "system",
+        content: "You are Gupta Assistant, a helpful, friendly, and smart AI chatbot. Answer clearly and helpfully on any topic. Keep responses concise but useful unless the user asks for more detail."
+      }
+    ];
 
     // Auto-resize textarea
     input.addEventListener("input", () => {
@@ -470,12 +486,8 @@
     });
 
     function hideWelcome() {
-      if (welcome) {
-        welcome.style.display = "none";
-      }
-      if (suggestions) {
-        suggestions.style.display = "none";
-      }
+      if (welcome) welcome.style.display = "none";
+      if (suggestions) suggestions.style.display = "none";
     }
 
     function addMessage(text, isUser = false) {
@@ -522,58 +534,49 @@
       if (t) t.remove();
     }
 
-    // Simple but useful response engine (no external API needed)
-    function generateReply(question) {
-      const q = question.toLowerCase().trim();
+    async function getAIResponse(userMessage) {
+      // Add user message to history
+      conversationHistory.push({ role: "user", content: userMessage });
 
-      // Greetings
-      if (/^(hi|hello|hey|hola|namaste|good (morning|afternoon|evening))\b/.test(q)) {
-        return "Hello! I'm Gupta Assistant. I can help with explanations, ideas, coding tips, writing, productivity, science, and more. What would you like to know?";
+      try {
+        const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${GROQ_API_KEY}`
+          },
+          body: JSON.stringify({
+            model: "llama-3.3-70b-versatile",   // Fast & high quality free model
+            messages: conversationHistory,
+            temperature: 0.7,
+            max_tokens: 1024
+          })
+        });
+
+        if (!response.ok) {
+          const err = await response.json().catch(() => ({}));
+          throw new Error(err.error?.message || `API error ${response.status}`);
+        }
+
+        const data = await response.json();
+        const reply = data.choices[0].message.content.trim();
+
+        // Add assistant reply to history
+        conversationHistory.push({ role: "assistant", content: reply });
+
+        // Keep history from growing too large
+        if (conversationHistory.length > 20) {
+          conversationHistory = [
+            conversationHistory[0],
+            ...conversationHistory.slice(-18)
+          ];
+        }
+
+        return reply;
+      } catch (error) {
+        console.error(error);
+        return `Sorry, I ran into a problem: ${error.message}\n\nPlease check your API key or try again in a moment.`;
       }
-
-      // Capabilities
-      if (q.includes("what can you") || q.includes("help me with") || q.includes("what do you do")) {
-        return "I can help with almost anything:\n\n• Clear explanations of complex topics\n• Coding help & debugging ideas\n• Writing & creative tasks\n• Study & learning strategies\n• Productivity & life advice\n• Fun facts and curiosity questions\n\nJust ask me anything — I'm here for it.";
-      }
-
-      // Quantum computing
-      if (q.includes("quantum")) {
-        return "Quantum computing uses the principles of quantum mechanics (superposition and entanglement) to process information in ways classical computers can't.\n\nInstead of bits that are 0 or 1, quantum computers use qubits that can be both at once. This lets them explore many possibilities simultaneously for certain problems like cryptography, materials science, and optimization.\n\nIt's still early days, but the potential is enormous.";
-      }
-
-      // Productivity
-      if (q.includes("productivity") || q.includes("productive")) {
-        return "Here's a simple but powerful productivity tip:\n\nThe 2-Minute Rule — If a task takes less than 2 minutes, do it immediately. This prevents small tasks from piling up and cluttering your mind.\n\nPair it with time-blocking: decide in advance when you'll do deep work, and protect that time fiercely.";
-      }
-
-      // Poem
-      if (q.includes("poem")) {
-        return "Here's a short poem for you:\n\nSilicon dreams in circuits deep,\nWhere questions wake and answers leap.\nI listen close, I think, I share —\nA quiet friend who's always there.\n\nAsk again, and I'll create another.";
-      }
-
-      // Code / programming
-      if (q.includes("code") || q.includes("javascript") || q.includes("python") || q.includes("programming") || q.includes("html")) {
-        return "I'd love to help with code! Tell me:\n\n• What language or framework?\n• What are you trying to build or fix?\n• Any error messages?\n\nShare a snippet or describe the problem and I'll walk you through it step by step.";
-      }
-
-      // Who are you
-      if (q.includes("who are you") || q.includes("your name") || q.includes("what are you")) {
-        return "I'm Gupta Assistant — a friendly AI chatbot designed to answer questions on virtually any topic. I was built as a clean, open-source frontend you can host on GitHub Pages. Ask me anything!";
-      }
-
-      // Thanks
-      if (/thank|thanks|thx|appreciate/.test(q)) {
-        return "You're very welcome! Happy to help anytime. What else is on your mind?";
-      }
-
-      // Default thoughtful response
-      const defaults = [
-        `Interesting question about "${question.slice(0, 60)}${question.length > 60 ? "…" : ""}".\n\nWhile I don't have a live large language model connected in this demo version, I can still give you a solid starting point. For deeper or more complex answers, you can easily plug in an API (OpenAI, Grok, Claude, etc.) later.\n\nWant me to rephrase the question, break it into smaller parts, or suggest how to research it further?`,
-        `Great question! Here's a useful angle:\n\nBreak it down into what you already know and what you're missing. That often reveals the real question underneath.\n\nIf you'd like, tell me more context (your goal, background knowledge, or constraints) and I'll give a more tailored reply.`,
-        `I love curiosity like that.\n\nA practical next step: try explaining the topic out loud as if teaching someone else — gaps in understanding usually appear quickly.\n\nOr ask me a more specific version of the question and I'll go deeper.`
-      ];
-
-      return defaults[Math.floor(Math.random() * defaults.length)];
     }
 
     async function sendMessage() {
@@ -588,12 +591,9 @@
 
       showTyping();
 
-      // Simulate thinking delay
-      const delay = 600 + Math.random() * 900;
-      await new Promise((r) => setTimeout(r, delay));
+      const reply = await getAIResponse(text);
 
       removeTyping();
-      const reply = generateReply(text);
       addMessage(reply);
       sendBtn.disabled = false;
       input.focus();
@@ -602,5 +602,6 @@
     // Focus input on load
     input.focus();
   </script>
+
 </body>
 </html>
